@@ -4,6 +4,8 @@ import time
 
 from app.database import SessionLocal
 from app.job_recovery import recover_expired_jobs
+from app.observability import log_event
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -14,23 +16,38 @@ logger = logging.getLogger(__name__)
 
 
 def recovery_once():
+    # Database transaction.
     with SessionLocal.begin() as session:
         result = recover_expired_jobs(
             session,
             batch_size=10,
         )
 
-    # Commit has completed successfully.
-    for job_id in result.requeued:
-        logger.warning(
-            "Recovered job=%s -> QUEUED",
-            job_id,
+    # Transaction committed successfully.
+    # Only now emit structured logs.
+
+    for event in result.requeued:
+        log_event(
+            logger,
+            event="job.requeued",
+            component="recovery",
+            job_id=str(event.job_id),
+            previous_attempt_number=(
+                event.previous_attempt_number
+            ),
+            reason="lease_expired",
         )
 
-    for job_id in result.failed:
-        logger.error(
-            "Job=%s exhausted retry budget -> FAILED",
-            job_id,
+    for event in result.failed:
+        log_event(
+            logger,
+            event="job.retries_exhausted",
+            component="recovery",
+            job_id=str(event.job_id),
+            previous_attempt_number=(
+                event.previous_attempt_number
+            ),
+            reason="max_attempts_reached",
         )
 
     return result

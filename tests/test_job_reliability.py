@@ -195,8 +195,8 @@ def test_expired_job_creates_retry_event(job_tracker):
     with SessionLocal.begin() as session:
         result = recover_expired_jobs(session)
 
-    assert job_id in result.requeued
-    assert job_id not in result.failed
+    assert job_id in recovered_job_ids(result.requeued)
+    assert job_id not in recovered_job_ids(result.failed)
 
     with SessionLocal() as session:
         job = session.get(Job, job_id)
@@ -225,7 +225,7 @@ def test_expired_job_creates_retry_event(job_tracker):
     with SessionLocal.begin() as session:
         second_result = recover_expired_jobs(session)
 
-    assert job_id not in second_result.requeued
+    assert job_id not in recovered_job_ids(second_result.requeued)
 
     # 6. A new worker can claim a fresh attempt.
     with SessionLocal.begin() as session:
@@ -290,8 +290,8 @@ def test_recovery_exhausts_retry_budget(job_tracker):
     with SessionLocal.begin() as session:
         result = recover_expired_jobs(session)
 
-    assert job_id in result.failed
-    assert job_id not in result.requeued
+    assert job_id in recovered_job_ids(result.failed)
+    assert job_id not in recovered_job_ids(result.requeued)
 
     with SessionLocal() as session:
         job = session.get(Job, job_id)
@@ -341,7 +341,7 @@ def test_concurrent_recovery_only_requeues_once(job_tracker):
         # Each thread uses an independent transaction.
         with SessionLocal.begin() as session:
             result = recover_expired_jobs(session)
-            return job_id in result.requeued
+            return job_id in recovered_job_ids(result.requeued)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [
@@ -368,3 +368,6 @@ def test_concurrent_recovery_only_requeues_once(job_tracker):
 
         assert job.status == "QUEUED"
         assert len(retry_events) == 1
+
+def recovered_job_ids(events):
+    return {event.job_id for event in events}

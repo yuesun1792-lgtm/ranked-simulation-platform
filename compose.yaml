@@ -1,0 +1,90 @@
+
+name: ranked-simulation
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg://simuser:${POSTGRES_PASSWORD}@postgres:5432/ranked_sim
+  CELERY_BROKER_URL: redis://redis:6379/0
+
+x-app-depends: &app-depends
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  migrate:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: simuser
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ranked_sim
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U simuser -d ranked_sim"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: .
+    command: python -m alembic upgrade head
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    command: >
+      python -m uvicorn app.main:app
+      --host 0.0.0.0 --port 8000
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8003:8000"
+    depends_on: *app-depends
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: >
+      python -m celery
+      -A app.celery_app:celery_app worker
+      --loglevel=INFO
+      --pool=solo
+      --concurrency=1
+    environment: *app-env
+    depends_on: *app-depends
+    restart: unless-stopped
+
+  dispatcher:
+    build: .
+    command: python -m app.outbox_dispatcher
+    environment: *app-env
+    depends_on: *app-depends
+    restart: unless-stopped
+
+  recovery:
+    build: .
+    command: python -m app.job_recovery_runner
+    environment: *app-env
+    depends_on: *app-depends
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  redis_data:

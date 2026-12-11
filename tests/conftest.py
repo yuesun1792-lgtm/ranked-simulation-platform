@@ -4,11 +4,24 @@ import os
 import pytest
 
 # Safety guard: never use the development database.
-database_url = os.environ.get("DATABASE_URL", "")
+import os
+from sqlalchemy.engine import make_url
 
-if not database_url.endswith("/ranked_sim_test"):
+database_url = os.environ.get("DATABASE_URL")
+
+if not database_url:
+    raise RuntimeError("DATABASE_URL is required")
+
+database_name = make_url(database_url).database
+
+ALLOWED_TEST_DATABASES = {
+    "ranked_sim_test",
+    "ranked_sim_ci_test",
+}
+
+if database_name not in ALLOWED_TEST_DATABASES:
     raise RuntimeError(
-        "Tests require DATABASE_URL ending in /ranked_sim_test"
+        f"Refusing to run tests on database: {database_name}"
     )
 
 from sqlalchemy import delete

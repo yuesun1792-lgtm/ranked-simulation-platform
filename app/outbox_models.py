@@ -10,6 +10,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -28,8 +29,9 @@ class OutboxEvent(Base):
     )
 
     event_id: Mapped[UUID] = mapped_column(
-        primary_key=True,
-        default=uuid4,
+    primary_key=True,
+    default=uuid4,
+    server_default=text("gen_random_uuid()"),
     )
 
     job_id: Mapped[UUID] = mapped_column(
@@ -43,9 +45,10 @@ class OutboxEvent(Base):
     )
 
     status: Mapped[str] = mapped_column(
-        String(20),
-        nullable=False,
-        default="PENDING",
+    String(20),
+    nullable=False,
+    default="PENDING",
+    server_default=text("'PENDING'"),
     )
 
     payload: Mapped[dict] = mapped_column(
@@ -60,9 +63,10 @@ class OutboxEvent(Base):
     )
 
     attempt_count: Mapped[int] = mapped_column(
-        Integer,
-        nullable=False,
-        default=0,
+    Integer,
+    nullable=False,
+    default=0,
+    server_default=text("0"),
     )
 
     created_at: Mapped[datetime] = mapped_column(

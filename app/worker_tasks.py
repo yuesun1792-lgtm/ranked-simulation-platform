@@ -1,6 +1,7 @@
 
 import logging
 from uuid import UUID
+import time
 
 from app.database import SessionLocal
 from app.job_heartbeat import JobHeartbeat
@@ -10,8 +11,10 @@ from app.job_repository import (
     finish_job_attempt,
 )
 from app.simulation import run_simulation
+from app.observability import log_event
 
 logger = logging.getLogger(__name__)
+
 
 
 def run_persisted_job(
@@ -20,20 +23,20 @@ def run_persisted_job(
 ) -> None:
     job_id = UUID(job_id_text)
 
-    # Transaction 1: claim the job.
+    # 1. Claim the job in a short transaction.
     with SessionLocal.begin() as session:
-        attempt_id = claim_job_attempt(
-            session,
-            job_id,
-        )
+        attempt_id = claim_job_attempt(session, job_id)
 
     if attempt_id is None:
-        logger.warning(
-            "Job %s could not be claimed",
-            job_id,
+        log_event(
+            logger,
+            event="job.claim_rejected",
+            component="worker",
+            job_id=str(job_id),
         )
         return
 
+    # 2. Start the heartbeat.
     heartbeat = JobHeartbeat(
         job_id=job_id,
         attempt_id=attempt_id,
@@ -43,8 +46,18 @@ def run_persisted_job(
 
     heartbeat.start()
 
+    log_event(
+        logger,
+        event="job.started",
+        component="worker",
+        job_id=str(job_id),
+        attempt_id=str(attempt_id),
+    )
+
+    # 3. Measure actual execution time.
+    execution_started = time.perf_counter()
+
     try:
-        # CPU computation without an open DB transaction.
         result = run_simulation(seconds)
 
     except Exception as exc:
@@ -58,11 +71,22 @@ def run_persisted_job(
                 str(exc),
             )
 
-        if not saved:
-            logger.warning(
-                "Failed to record error: job=%s attempt=%s",
-                job_id,
-                attempt_id,
+        if saved:
+            log_event(
+                logger,
+                event="job.failed",
+                component="worker",
+                job_id=str(job_id),
+                attempt_id=str(attempt_id),
+                error_type=type(exc).__name__,
+            )
+        else:
+            log_event(
+                logger,
+                event="job.failure_write_rejected",
+                component="worker",
+                job_id=str(job_id),
+                attempt_id=str(attempt_id),
             )
 
         raise
@@ -79,15 +103,23 @@ def run_persisted_job(
             )
 
         if not saved:
-            logger.warning(
-                "Result rejected: job=%s attempt=%s",
-                job_id,
-                attempt_id,
+            log_event(
+                logger,
+                event="job.result_rejected",
+                component="worker",
+                job_id=str(job_id),
+                attempt_id=str(attempt_id),
             )
             return
 
-        logger.info(
-            "Job completed: job=%s attempt=%s",
-            job_id,
-            attempt_id,
+        log_event(
+            logger,
+            event="job.completed",
+            component="worker",
+            job_id=str(job_id),
+            attempt_id=str(attempt_id),
+            duration_seconds=round(
+                time.perf_counter() - execution_started,
+                3,
+            ),
         )

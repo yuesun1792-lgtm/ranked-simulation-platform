@@ -21,3 +21,14 @@ venv/
 *.log
 .coverage
 htmlcov/
+
+# Database backups
+*.dump
+*.sql.gz
+
+# Local environment
+.env
+.env.*
+.venv/
+__pycache__/
+.pytest_cache/

@@ -1,5 +1,6 @@
 
 import os
+import socket
 from datetime import datetime, timezone, timedelta
 from uuid import UUID, uuid4
 
@@ -108,7 +109,7 @@ def claim_job_attempt(
             status="RUNNING",
             attempt_id=new_attempt_id,
             attempt_number=Job.attempt_number + 1,
-            worker_id=f"pid-{os.getpid()}",
+            worker_id=f"{socket.gethostname()}:pid-{os.getpid()}",
             started_at=func.now(),
             last_heartbeat_at=func.now(),
             lease_until=func.now()

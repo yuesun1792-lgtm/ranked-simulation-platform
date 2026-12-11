@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import DateTime, Float, String, Text, func, Integer
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import CheckConstraint, text
 
 
 class Base(DeclarativeBase):
@@ -14,15 +15,29 @@ class Base(DeclarativeBase):
 class Job(Base):
     __tablename__ = "jobs"
 
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('QUEUED', 'RUNNING', 'SUCCEEDED', "
+            "'FAILED', 'CANCELLED')",
+            name="ck_jobs_status",
+        ),
+        CheckConstraint(
+            "progress BETWEEN 0 AND 1",
+            name="ck_jobs_progress",
+        ),
+    )
+
     job_id: Mapped[UUID] = mapped_column(
-        primary_key=True,
-        default=uuid4,
+    primary_key=True,
+    default=uuid4,
+    server_default=text("gen_random_uuid()"),
     )
 
     status: Mapped[str] = mapped_column(
-        String(20),
-        nullable=False,
-        default="QUEUED",
+    String(20),
+    nullable=False,
+    default="QUEUED",
+    server_default=text("'QUEUED'"),
     )
 
     parameters: Mapped[dict] = mapped_column(
@@ -31,9 +46,10 @@ class Job(Base):
     )
 
     progress: Mapped[float] = mapped_column(
-        Float,
-        nullable=False,
-        default=0.0,
+    Float,
+    nullable=False,
+    default=0.0,
+    server_default=text("0"),
     )
 
     result: Mapped[dict | None] = mapped_column(JSONB)
@@ -54,9 +70,10 @@ class Job(Base):
 
     attempt_id: Mapped[UUID | None] = mapped_column()
     attempt_number: Mapped[int] = mapped_column(
-        Integer,
-        nullable=False,
-        default=0,
+    Integer,
+    nullable=False,
+    default=0,
+    server_default=text("0"),
     )
     worker_id: Mapped[str | None] = mapped_column(Text)
     lease_until: Mapped[datetime | None] = mapped_column(

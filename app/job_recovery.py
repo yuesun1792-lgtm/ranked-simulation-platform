@@ -1,7 +1,5 @@
 
-import logging
 from dataclasses import dataclass
-from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -10,15 +8,20 @@ from sqlalchemy.orm import Session
 from app.models import Job
 from app.outbox_repository import create_outbox_event
 
-logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 
 
 @dataclass
+class RecoveryEvent:
+    job_id: UUID
+    previous_attempt_number: int
+
+
+@dataclass
 class RecoveryResult:
-    requeued: list[UUID]
-    failed: list[UUID]
+    requeued: list[RecoveryEvent]
+    failed: list[RecoveryEvent]
 
 
 def recover_expired_jobs(
@@ -43,11 +46,16 @@ def recover_expired_jobs(
 
     jobs = session.scalars(stmt).all()
 
-    requeued = []
-    failed = []
+    requeued: list[RecoveryEvent] = []
+    failed: list[RecoveryEvent] = []
 
     for job in jobs:
         old_attempt_number = job.attempt_number
+
+        recovery_event = RecoveryEvent(
+            job_id=job.job_id,
+            previous_attempt_number=old_attempt_number,
+        )
 
         # Revoke the old attempt's execution rights.
         job.attempt_id = None
@@ -59,10 +67,11 @@ def recover_expired_jobs(
             job.status = "FAILED"
             job.finished_at = func.now()
             job.error_message = (
-                f"Execution lease expired after "
+                "Execution lease expired after "
                 f"{old_attempt_number} attempts"
             )
-            failed.append(job.job_id)
+
+            failed.append(recovery_event)
 
         else:
             job.status = "QUEUED"
@@ -83,7 +92,7 @@ def recover_expired_jobs(
                 ),
             )
 
-            requeued.append(job.job_id)
+            requeued.append(recovery_event)
 
     session.flush()
 

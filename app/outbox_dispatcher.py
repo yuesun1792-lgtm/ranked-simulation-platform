@@ -9,6 +9,7 @@ from app.outbox_repository import (
     mark_outbox_published,
 )
 from app.celery_tasks import run_simulation_task
+from app.observability import log_event
 
 
 logging.basicConfig(
@@ -48,6 +49,13 @@ def dispatch_once() -> int:
                 event_id,
                 job_id,
                 task.id,
+            )
+            log_event(
+                logger,
+                event="job.published",
+                component="dispatcher",
+                job_id=str(job_id),
+                event_id=str(event_id),
             )
 
         except Exception:
