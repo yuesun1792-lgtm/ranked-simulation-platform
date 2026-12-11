@@ -57,12 +57,12 @@ jobs:
         run: |
           python -m pytest -q
   
-    docker-build:
-    runs-on: ubuntu-latest
+  docker-build:
+  runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+  steps:
+    - name: Checkout repository
+      uses: actions/checkout@v6
 
-      - name: Build Docker image
-        run: docker build -t ranked-simulation-platform:ci .
+    - name: Build Docker image
+      run: docker build -t ranked-simulation-platform:ci .
