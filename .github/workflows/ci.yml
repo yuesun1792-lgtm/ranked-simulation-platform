@@ -56,3 +56,13 @@ jobs:
       - name: Run reliability integration tests
         run: |
           python -m pytest -q
+  
+    docker-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Build Docker image
+        run: docker build -t ranked-simulation-platform:ci .
