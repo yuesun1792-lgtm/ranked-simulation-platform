@@ -46,23 +46,20 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Apply Alembic migrations
-        run: |
-          python -m alembic upgrade head
+        run: python -m alembic upgrade head
 
       - name: Verify Alembic schema
-        run: |
-          python -m alembic check
+        run: python -m alembic check
 
       - name: Run reliability integration tests
-        run: |
-          python -m pytest -q
-  
+        run: python -m pytest -q
+
   docker-build:
-  runs-on: ubuntu-latest
+    runs-on: ubuntu-latest
 
-  steps:
-    - name: Checkout repository
-      uses: actions/checkout@v6
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
 
-    - name: Build Docker image
-      run: docker build -t ranked-simulation-platform:ci .
+      - name: Build Docker image
+        run: docker build -t ranked-simulation-platform:ci .
